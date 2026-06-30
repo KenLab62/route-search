@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>営業先ルート検索</title>
+    <style>
+        body { font-family: sans-serif; padding: 20px; max-width: 400px; margin: auto; background-color: #f9f9f9; }
+        h2 { font-size: 1.2rem; color: #333; text-align: center; }
+        .form-group { margin-bottom: 20px; }
+        label { display: block; margin-bottom: 8px; font-weight: bold; color: #555; }
+        select, button { width: 100%; padding: 12px; font-size: 16px; border: 1px solid #ccc; border-radius: 8px; box-sizing: border-box; }
+        button { background-color: #0056b3; color: white; border: none; font-weight: bold; cursor: pointer; margin-top: 10px; }
+        button:disabled { background-color: #cccccc; cursor: not-allowed; }
+        button:hover:not(:disabled) { background-color: #004494; }
+        #loading { text-align: center; color: #666; margin-top: 50px; }
+    </style>
+</head>
+<body>
+
+    <h2>🚗 営業先ルート検索</h2>
+    
+    <div id="loading">教室データを読み込み中...</div>
+
+    <div id="app" style="display: none;">
+        <div class="form-group">
+            <label for="pref">① 都道府県を選択</label>
+            <select id="pref">
+                <option value="">選択してください</option>
+            </select>
+        </div>
+
+        <div class="form-group">
+            <label for="classroom">② 教室を選択</label>
+            <select id="classroom" disabled>
+                <option value="">先に都道府県を選択してください</option>
+            </select>
+        </div>
+
+        <button id="searchBtn" disabled>現在地からの経路を表示</button>
+    </div>
+
+    <script>
+        // ★ここにスプレッドシートの「ウェブに公開」で取得したCSVのURLを貼り付けます
+        const CSV_URL = 'ここに公開したCSVのURLを貼り付けてください';
+
+        let data = {};
+        const prefSelect = document.getElementById('pref');
+        const classroomSelect = document.getElementById('classroom');
+        const searchBtn = document.getElementById('searchBtn');
+        const loading = document.getElementById('loading');
+        const app = document.getElementById('app');
+
+        // 画面読み込み時にCSVデータを取得
+        window.onload = function() {
+            fetch(CSV_URL)
+                .then(response => {
+                    if (!response.ok) throw new Error('ネットワークエラー');
+                    return response.text();
+                })
+                .then(csvText => {
+                    parseCSV(csvText);
+                    initializeSettings();
+                })
+                .catch(error => {
+                    loading.style.color = "red";
+                    loading.textContent = "データの読み込みに失敗しました。URLを確認してください。";
+                    console.error(error);
+                });
+        };
+
+        // CSVテキストを解析してオブジェクトに変換する関数
+        function parseCSV(csvText) {
+            // 改行で分割して行ごとの配列にする
+            const lines = csvText.split('\n');
+            
+            // 2行目(インデックス1)からループしてデータを整形
+            for (let i = 1; i < lines.length; i++) {
+                const line = lines[i].trim();
+                if (!line) continue; // 空行はスキップ
+                
+                // カンマで分割（※スプレッドシートのセル内にカンマを含めないでください）
+                const [pref, name, address] = line.split(',');
+                
+                if (!pref || !name || !address) continue;
+                
+                if (!data[pref]) {
+                    data[pref] = [];
+                }
+                data[pref].push({ name: name, address: address });
+            }
+        }
+
+        // プルダウンを初期化して画面を表示
+        function initializeSettings() {
+            for (const prefName in data) {
+                const option = document.createElement('option');
+                option.value = prefName;
+                option.textContent = prefName;
+                prefSelect.appendChild(option);
+            }
+            
+            loading.style.display = 'none';
+            app.style.display = 'block';
+        }
+
+        // 都道府県が変更されたとき
+        prefSelect.addEventListener('change', function() {
+            const pref = this.value;
+            classroomSelect.innerHTML = '<option value="">選択してください</option>';
+
+            if (pref && data[pref]) {
+                data[pref].forEach(school => {
+                    const option = document.createElement('option');
+                    option.value = school.address;
+                    option.textContent = school.name;
+                    classroomSelect.appendChild(option);
+                });
+                classroomSelect.disabled = false;
+                searchBtn.disabled = true;
+            } else {
+                classroomSelect.innerHTML = '<option value="">先に都道府県を選択してください</option>';
+                classroomSelect.disabled = true;
+                searchBtn.disabled = true;
+            }
+        });
+
+        // 教室が変更されたとき
+        classroomSelect.addEventListener('change', function() {
+            searchBtn.disabled = !this.value;
+        });
+
+        // ボタンクリック時
+        searchBtn.addEventListener('click', function() {
+            const destination = classroomSelect.value;
+            if (destination) {
+                const url = `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(destination)}`;
+                window.open(url, '_blank');
+            }
+        });
+    </script>
+</body>
+</html>
